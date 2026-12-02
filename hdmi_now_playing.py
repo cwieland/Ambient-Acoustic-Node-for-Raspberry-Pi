@@ -19,6 +19,7 @@ HARDWARE_RATE = 48000  # Change to 44100 if your USB mic prefers 44.1k
 RECORD_SECONDS = 7
 PORT = 8000
 CSV_FILE = "/home/pi/now_playing/music_history.csv"
+MAX_IDLE_MISSES = 12  # ~15 seconds per cycle -> 12 misses = ~3 minutes
 
 # Global variable to avoid duplicate logging if a song is sampled twice in a row
 last_identified_song = ""
@@ -340,6 +341,9 @@ async def identify_audio():
     shazam = Shazam()
     generate_html("System Active", "Play a song to begin...", None, False)
     
+    consecutive_misses = 0
+    is_currently_playing = False
+    
     while True:
         audio_data = sd.rec(int(RECORD_SECONDS * HARDWARE_RATE), samplerate=HARDWARE_RATE, channels=1, dtype='int16')
         sd.wait()
@@ -364,6 +368,9 @@ async def identify_audio():
         try:
             out = await shazam.recognize(virtual_wav_bytes)
             if out.get('track'):
+                consecutive_misses = 0
+                is_currently_playing = True
+
                 track_info = out['track']
                 title = track_info.get('title', 'Unknown Title')
                 artist = track_info.get('subtitle', 'Unknown Artist')
@@ -374,8 +381,12 @@ async def identify_audio():
                 # 2. Refresh UI (it will automatically read the updated log)
                 generate_html(title, artist, cover, True)
             else:
-                # If no match this round, re-render current state to keep history present
-                pass
+                if is_currently_playing:
+                    consecutive_misses += 1
+                    if consecutive_misses >= MAX_IDLE_MISSES:
+                        is_currently_playing = False
+                        consecutive_misses = 0
+                        generate_html("Waiting...", "Play some music!", None, False)
         except Exception as e:
             print(f"Network error updating dashboard: {e}")
             
