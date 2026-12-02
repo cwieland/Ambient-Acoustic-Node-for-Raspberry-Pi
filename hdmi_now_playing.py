@@ -36,13 +36,14 @@ def get_last_three_songs(playing):
                 return []
             
             # Extract up to the last 4 data rows
-            data_rows = reader[1:]
+            # Filter out any empty rows to prevent a possible error in generate_html()
+            data_rows = [row for row in reader[1:] if len(row) >= 3]
             last_three = data_rows[-4:]
             # Reverse them so the most recent is at the top of the history list
             last_three.reverse()
             # Remove the song currently being played or 4th song in list if nothing is playing
             # This will properly show the last three songs that were played after a service restart and before another song is detected
-            if playing:
+            if playing and last_three:
                 del last_three[0]
             elif len(last_three) >= 4:
                 del last_three[3]
@@ -58,6 +59,7 @@ def save_to_csv(title, artist):
     if current_song_key == last_identified_song:
         return
         
+    last_identified_song = current_song_key
 
     # Check currently playing song against the last logged song before adding it to the log.
     # This fixes a bug where the same song is logged twice if the service is restarted while a song is playing.
@@ -66,12 +68,13 @@ def save_to_csv(title, artist):
         with open(CSV_FILE, "r", encoding="utf-8") as f:
             reader = csv.reader(f)
             rows=deque(reader, maxlen=1)
-            last_logged_song_key = f"{rows[0][1]} - {rows[0][2]}"
+            # Ensure that our row has at least three values and that it's not the header row
+            if rows and len(rows[0]) >= 3 and rows[0][0] != "Timestamp":
+                last_logged_song_key = f"{rows[0][1]} - {rows[0][2]}"
 
     if current_song_key == last_logged_song_key:
         return
         
-    last_identified_song = current_song_key
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     file_exists = os.path.isfile(CSV_FILE)
     
