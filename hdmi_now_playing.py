@@ -20,6 +20,7 @@ RECORD_SECONDS = 7
 PORT = 8000
 CSV_FILE = "/home/pi/now_playing/music_history.csv"
 MAX_IDLE_MISSES = 12  # ~15 seconds per cycle -> 12 misses = ~3 minutes
+SILENCE_THRESHOLD = 700  # Ambient noise ~300, quiet music ~2000
 
 # Global variable to avoid duplicate logging if a song is sampled twice in a row
 last_identified_song = ""
@@ -348,6 +349,19 @@ async def identify_audio():
         audio_data = sd.rec(int(RECORD_SECONDS * HARDWARE_RATE), samplerate=HARDWARE_RATE, channels=1, dtype='int16')
         sd.wait()
         
+        # Calculate RMS volume (cast to float64 first to avoid int16 overflow)
+        rms_volume = np.sqrt(np.mean(audio_data.astype(np.float64) ** 2))
+        print(f"RMS Volume: {rms_volume}");
+        if rms_volume < SILENCE_THRESHOLD:
+            if is_currently_playing:
+                consecutive_misses += 1
+                if consecutive_misses >= MAX_IDLE_MISSES:
+                    is_currently_playing = False
+                    consecutive_misses = 0
+                    generate_html("Waiting...", "Play some music!", None, False)
+            await asyncio.sleep(8)
+            continue
+            
         num_samples = int(len(audio_data) * SHAZAM_RATE / HARDWARE_RATE)
         audio_flattened = audio_data.flatten()
         resampled_audio = np.interp(
