@@ -2,6 +2,7 @@ import asyncio
 import numpy as np
 import sounddevice as sd
 import http.server
+import html
 import socketserver
 import threading
 import io
@@ -97,8 +98,8 @@ def generate_html(title="Waiting...", artist="Play some music!", image_url=None)
             history_html += f"""
             <div class="history-item">
                 <div class="history-meta">
-                    <span class="h-title">{row[1]}</span>
-                    <span class="h-artist">{row[2]}</span>
+                    <span class="h-title">{html.escape(row[1])}</span>
+                    <span class="h-artist">{html.escape(row[2])}</span>
                 </div>
             </div>
             """
@@ -109,6 +110,7 @@ def generate_html(title="Waiting...", artist="Play some music!", image_url=None)
     <!DOCTYPE html>
     <html>
     <head>
+        <meta charset="UTF-8">
         <meta http-equiv="refresh" content="3">
         <style>
             body {{
@@ -294,8 +296,8 @@ def generate_html(title="Waiting...", artist="Play some music!", image_url=None)
         <div class="main-layout">
             <div class="player-card">
                 {image_html}
-                <h1>{title}</h1>
-                <div class="artist-subtitle">{artist}</div>
+                <h1>{html.escape(title)}</h1>
+                <div class="artist-subtitle">{html.escape(artist)}</div>
                 {history_html}
             </div>
             <div class="status-bar">Ambient Acoustic Node Active</div>
@@ -303,7 +305,7 @@ def generate_html(title="Waiting...", artist="Play some music!", image_url=None)
     </body>
     </html>
     """
-    with open("index.html", "w") as f:
+    with open("index.html", "w", encoding="UTF-8") as f:
         f.write(html_content)
 
 def start_web_server():

@@ -1,0 +1,15 @@
+[Unit]
+Description=Now Playing - Shazam
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/now_playing
+ExecStart=/home/pi/now_playing/hdmi_now_playing.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
