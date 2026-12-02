@@ -11,6 +11,7 @@ import csv
 import os
 import datetime
 from shazamio import Shazam
+from collections import deque
 
 # Audio Recording Configuration
 SHAZAM_RATE = 16000
@@ -22,7 +23,7 @@ CSV_FILE = "/home/pi/now_playing/music_history.csv"
 # Global variable to avoid duplicate logging if a song is sampled twice in a row
 last_identified_song = ""
 
-def get_last_three_songs():
+def get_last_three_songs(playing):
     """Reads the CSV log file and extracts the 3 most recently added tracks."""
     if not os.path.exists(CSV_FILE):
         return []
@@ -39,8 +40,12 @@ def get_last_three_songs():
             last_three = data_rows[-4:]
             # Reverse them so the most recent is at the top of the history list
             last_three.reverse()
-            # Remove the song currently being played
-            del last_three[0]
+            # Remove the song currently being played or 4th song in list if nothing is playing
+            # This will properly show the last three songs that were played after a service restart and before another song is detected
+            if playing:
+                del last_three[0]
+            elif len(last_three) >= 4:
+                del last_three[3]
             return last_three
     except Exception as e:
         print(f"Error reading history for HTML: {e}")
@@ -51,6 +56,19 @@ def save_to_csv(title, artist):
     current_song_key = f"{title} - {artist}"
     
     if current_song_key == last_identified_song:
+        return
+        
+
+    # Check currently playing song against the last logged song before adding it to the log.
+    # This fixes a bug where the same song is logged twice if the service is restarted while a song is playing.
+    last_logged_song_key = None
+    if os.path.exists(CSV_FILE):
+        with open(CSV_FILE, "r", encoding="utf-8") as f:
+            reader = csv.reader(f)
+            rows=deque(reader, maxlen=1)
+            last_logged_song_key = f"{rows[0][1]} - {rows[0][2]}"
+
+    if current_song_key == last_logged_song_key:
         return
         
     last_identified_song = current_song_key
@@ -67,7 +85,7 @@ def save_to_csv(title, artist):
     except Exception as e:
         print(f"Error saving to CSV: {e}")
 
-def generate_html(title="Waiting...", artist="Play some music!", image_url=None):
+def generate_html(title="Waiting...", artist="Play some music!", image_url=None, playing=False):
     # 1. Main Cover & Ambient Background Setup
     if not image_url:
         # Minimalist vector placeholder with subtle animation classes
@@ -88,7 +106,7 @@ def generate_html(title="Waiting...", artist="Play some music!", image_url=None)
         bg_html = f"<div class='ambient-bg' style='background-image: url(\"{image_url}\");'></div>"
 
     # 2. Build the History list blocks dynamically (incorporating your slice update!)
-    history_entries = get_last_three_songs()
+    history_entries = get_last_three_songs(playing)
     history_html = ""
     
     if history_entries:
@@ -317,7 +335,7 @@ def start_web_server():
 
 async def identify_audio():
     shazam = Shazam()
-    generate_html("System Active", "Play a song to begin...")
+    generate_html("System Active", "Play a song to begin...", None, False)
     
     while True:
         audio_data = sd.rec(int(RECORD_SECONDS * HARDWARE_RATE), samplerate=HARDWARE_RATE, channels=1, dtype='int16')
@@ -351,7 +369,7 @@ async def identify_audio():
                 # 1. Log to database file first
                 save_to_csv(title, artist)
                 # 2. Refresh UI (it will automatically read the updated log)
-                generate_html(title, artist, cover)
+                generate_html(title, artist, cover, True)
             else:
                 # If no match this round, re-render current state to keep history present
                 pass
